@@ -29,10 +29,8 @@ export async function makePdf(frames: string[], layout: Layout, fps: number) {
     });
 
     // The layout travels in the QR code, so cropping needs no saved settings
-    const data = JSON.stringify({
-      id: project, p: p + 1, t: total, f: fps, n: frames.length,
-      c: layout.cols, r: layout.rows, g: layout.gap, a: +layout.ratio.toFixed(4),
-    });
+    // id, page, pages, fps, frames, columns, rows, gap, ratio (kept short so the code is easy to read)
+    const data = [project, p + 1, total, fps, frames.length, layout.cols, layout.rows, layout.gap, +layout.ratio.toFixed(4)].join(',');
     const qr = await doc.embedPng(await QRCode.toDataURL(data, { margin: 0, width: 600 }));
     page.drawImage(qr, { x: pt(QR.x), y: pt(PAGE.h - QR.y - QR.size), width: pt(QR.size), height: pt(QR.size) });
 
