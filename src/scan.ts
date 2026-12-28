@@ -18,8 +18,11 @@ async function load(file: File) {
     const heic2any = (await import('heic2any')).default;
     blob = (await heic2any({ blob: file, toType: 'image/jpeg' })) as Blob;
   }
-  const bitmap = await createImageBitmap(blob);
-  const scale = Math.min(1, 2600 / Math.max(bitmap.width, bitmap.height));
+  return createImageBitmap(blob);
+}
+
+function resize(bitmap: ImageBitmap, longSide: number) {
+  const scale = longSide / Math.max(bitmap.width, bitmap.height);
   const { canvas, ctx } = canvasOf(Math.round(bitmap.width * scale), Math.round(bitmap.height * scale));
   ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   return ctx.getImageData(0, 0, canvas.width, canvas.height);
@@ -72,8 +75,15 @@ function cut(photo: ImageData, H: number[], x: number, y: number, w: number, h: 
 }
 
 export async function scanPage(file: File): Promise<Page> {
-  const photo = await load(file);
-  const found = new AR.Detector({ dictionaryName: 'ARUCO_MIP_36h12' }).detect(photo);
+  const bitmap = await load(file);
+  // The corner detector can miss squares at one size and find them at another
+  let photo!: ImageData;
+  let found: { id: number; corners: { x: number; y: number }[] }[] = [];
+  for (const size of [2000, 1600, 2600, 1300]) {
+    photo = resize(bitmap, size);
+    found = new AR.Detector({ dictionaryName: 'ARUCO_MIP_36h12' }).detect(photo);
+    if (MARKERS.every((_, id) => found.some((m) => m.id === id))) break;
+  }
   const points = MARKERS.map((_, id) => {
     const marker = found.find((m) => m.id === id);
     if (!marker) throw new Error('not all four corner squares were found. Retake it flat, in even light, with the whole page visible.');
