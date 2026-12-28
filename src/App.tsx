@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { extractFrames } from './frames';
 import { makePdf } from './pdf';
-import { grid, MARKER, MARKERS, PAGE, QR } from './layout';
+import Icon from './icons';
+import { Flipbook } from './scenes';
+import { grid, MARKER, MARKERS, PAGE, PAGE_MARK, QR } from './layout';
 
 const PRESETS = [[3, 6], [2, 5], [2, 4], [4, 2]];
 const pct = (x: number, y: number, w: number, h: number) => ({
@@ -62,41 +64,48 @@ export default function App() {
   return (
     <main>
       <aside>
-        <h1>colour.ishh</h1>
+        <h2>Video in, drawing pages out.</h2>
         <label>Your video (MP4)
           <input type="file" accept="video/mp4" onChange={(e) => setFile(e.target.files?.[0])} />
         </label>
+        <div className="pair">
         <label>Frame shape
           <select value={shape} onChange={(e) => setShape(e.target.value)}>
             {['16:9', '9:16', '1:1', 'custom'].map((s) => <option key={s}>{s}</option>)}
           </select>
         </label>
-        {shape === 'custom' && <label>Width:height<input value={custom} onChange={(e) => setCustom(e.target.value)} /></label>}
         <label>Frames per second
           <select value={fps} onChange={(e) => setFps(+e.target.value)}>
             {[6, 8, 10, 12].map((n) => <option key={n}>{n}</option>)}
           </select>
         </label>
+        </div>
+        {shape === 'custom' && <label>Width:height<input value={custom} onChange={(e) => setCustom(e.target.value)} /></label>}
+        <div className="group">
+        <p className="meta">Sheet layout</p>
         <div className="presets">
           {PRESETS.map(([c, r]) => (
-            <button key={`${c}x${r}`} onClick={() => { setCols(c); setRows(r); }}>{c} × {r}</button>
+            <button key={`${c}x${r}`} aria-pressed={c === cols && r === rows} onClick={() => { setCols(c); setRows(r); }}>{c} × {r}</button>
           ))}
         </div>
         {number('Columns', cols, setCols, 1, 4)}
         {number('Rows', rows, setRows, 1, 8)}
         {number('Gap (mm)', gap, setGap, 2, 10)}
-        <p>{frames.length} frames on {sheets} sheets. Each frame is {w.toFixed(0)} × {h.toFixed(0)} mm.</p>
+        </div>
+        <div className="group">
+        <p className="note">{frames.length} frames on {sheets} sheets. Each frame is {w.toFixed(0)} × {h.toFixed(0)} mm.</p>
         {Math.min(w, h) < 30 && <p className="warn">These frames are small to draw on. Try fewer columns or rows.</p>}
         {sheets > 6 && <p className="warn">That’s more than 6 sheets. Try a lower fps or a shorter clip.</p>}
-        <button className="primary" disabled={!frames.length} onClick={download}>Download PDF</button>
-        <p role="status">{status}</p>
+        <button className="primary" disabled={!frames.length} onClick={download}><Icon name="download" />Download PDF</button>
+        <p role="status" data-busy={status.endsWith('…') || undefined}>{status}</p>
+        </div>
       </aside>
 
       <section>
-        {!frames.length && <p>Choose a video to see your sheets.</p>}
+        {!frames.length && <p className="empty"><Flipbook />Choose a video to see your sheets.</p>}
         {Array.from({ length: sheets }, (_, p) => (
           <div className="sheet" key={p}>
-            {MARKERS.map((m, i) => <div key={i} className="mark" style={pct(m.x, m.y, MARKER, MARKER)} />)}
+            {[...MARKERS, PAGE_MARK].map((m, i) => <div key={i} className="mark" style={pct(m.x, m.y, MARKER, MARKER)} />)}
             <div className="qr" style={pct(QR.x, QR.y, QR.size, QR.size)}>QR</div>
             {frames.slice(p * cells.length, (p + 1) * cells.length).map((src, i) => (
               <img key={i} src={src} alt={`Frame ${p * cells.length + i + 1}`} style={pct(cells[i].x, cells[i].y, w, h)} />

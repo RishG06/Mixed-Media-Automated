@@ -1,19 +1,71 @@
-:root { --bg: #fbfcfe; --surface: #ffffff; --text: #23262d; --line: #dde1e8; --accent: #3d5afe; --warn: #9a5200; --font: system-ui, sans-serif; }
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font); }
-main { display: grid; grid-template-columns: 300px 1fr; gap: 32px; padding: 24px; }
-aside { display: flex; flex-direction: column; gap: 14px; align-self: start; position: sticky; top: 24px; }
-h1, p { margin: 0; }
-label { display: flex; flex-direction: column; gap: 4px; }
-input, select, button { font: inherit; }
-button { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; cursor: pointer; }
-button.primary { background: var(--accent); color: white; border: 0; }
-button:disabled { opacity: .4; cursor: default; }
-.presets { display: flex; gap: 6px; }
-.warn { color: var(--warn); }
-section { display: flex; flex-wrap: wrap; gap: 20px; align-content: start; }
-.sheet { position: relative; width: 360px; aspect-ratio: 210 / 297; background: white; border: 1px solid var(--line); }
-.sheet > * { position: absolute; }
-.mark { background: black; }
-.qr { border: 1px solid black; font-size: 8px; display: grid; place-items: center; color: black; }
-@media (max-width: 700px) { main { grid-template-columns: 1fr; } aside { position: static; } }
+/* Design tokens. Change the look of the whole app from this file.
+   If you change a font family, update the Google Fonts link in index.html too. */
+:root {
+  color-scheme: light;
+
+  /* Colour */
+  --paper: #f6efdc;        /* page background */
+  --paper-raised: #fdf9ed; /* fields, secondary buttons */
+  --paper-sunk: #ede3ca;   /* work area, hover fills */
+  --ink: #26241f;
+  --ink-soft: #625c50;
+  --line: #d9cdae;
+  --line-strong: #b9ab87;
+  --pin: #a94331;          /* primary action */
+  --pin-hover: #92372a;
+  --on-pin: #fff8ea;
+  --moss: #53684a;         /* progress, success */
+  --sea: #35606a;          /* links, focus */
+  --ochre: #8a5a0c;        /* warnings */
+  --ochre-wash: #f4e2b4;
+  --chart-line: rgba(38, 36, 31, .055);
+
+  /* Pixel art */
+  --sky: #cfe0dc;
+  --grass: #93a86b;
+  --sun: #f2c65a;
+  --cloud: #fffaf0;
+  --pencil: #e8ae3c;
+  --eraser: #df8f86;
+  --wood: #d9b48a;
+
+  /* Type */
+  --font-display: 'Bricolage Grotesque', 'Arial Narrow', system-ui, sans-serif;
+  --font-body: 'Instrument Sans', system-ui, sans-serif;
+  --size-brand: 2rem;
+  --size-title: 2rem;
+  --size-heading: 1.5rem;
+  --size-body: .9375rem;
+  --size-small: .8125rem;
+  --size-meta: .6875rem;
+  --tracking-tight: -.035em;
+  --tracking-meta: .09em;
+
+  /* Shape */
+  --radius-s: 6px;
+  --radius: 10px;
+  --radius-l: 16px;
+  --border: 1px;
+
+  /* Spacing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 20px;
+  --space-5: 32px;
+  --space-6: 48px;
+  --sidebar: 320px;
+  --control: 40px;
+  --chart-cell: 32px;
+
+  /* Motion */
+  --fast: 120ms;
+  --medium: 220ms;
+  --slow: 420ms;
+  --loop: 1100ms;
+  --ease: cubic-bezier(.2, .7, .2, 1);
+  --rise: 8px;
+  --walk: 24s;
+  --drift: 40s;
+  --bounce: 700ms;
+}

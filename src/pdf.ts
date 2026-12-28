@@ -1,7 +1,7 @@
 import { PDFDocument, PDFPage, StandardFonts, rgb } from 'pdf-lib';
 import QRCode from 'qrcode';
 import { AR } from 'js-aruco2/src/aruco.js';
-import { grid, Layout, MARKER, MARKERS, PAGE, QR } from './layout';
+import { grid, Layout, MARKER, MARKERS, PAGE, PAGE_MARK, QR } from './layout';
 
 const pt = (mm: number) => (mm * 72) / 25.4;
 
@@ -20,7 +20,8 @@ export async function makePdf(frames: string[], layout: Layout, fps: number) {
   for (let p = 0; p < total; p++) {
     const page = doc.addPage([pt(PAGE.w), pt(PAGE.h)]);
 
-    MARKERS.forEach((m, id) => {
+    [...MARKERS, PAGE_MARK].forEach((m, k) => {
+      const id = k < 4 ? k : 10 + p;
       const unit = MARKER / 8; // 6x6 bits plus a black border
       box(page, m.x, m.y, MARKER, MARKER);
       [...dictionary.codeList[id]].forEach((bit, i) => {
@@ -29,10 +30,8 @@ export async function makePdf(frames: string[], layout: Layout, fps: number) {
     });
 
     // The layout travels in the QR code, so cropping needs no saved settings
-    const data = JSON.stringify({
-      id: project, p: p + 1, t: total, f: fps, n: frames.length,
-      c: layout.cols, r: layout.rows, g: layout.gap, a: +layout.ratio.toFixed(4),
-    });
+    // id, page, pages, fps, frames, columns, rows, gap, ratio (kept short so the code is easy to read)
+    const data = [project, p + 1, total, fps, frames.length, layout.cols, layout.rows, layout.gap, +layout.ratio.toFixed(4)].join(',');
     const qr = await doc.embedPng(await QRCode.toDataURL(data, { margin: 0, width: 600 }));
     page.drawImage(qr, { x: pt(QR.x), y: pt(PAGE.h - QR.y - QR.size), width: pt(QR.size), height: pt(QR.size) });
 
@@ -42,7 +41,13 @@ export async function makePdf(frames: string[], layout: Layout, fps: number) {
       page.drawImage(image, { x: pt(cells[i].x), y: pt(PAGE.h - cells[i].y - h), width: pt(w), height: pt(h) });
     }
 
-    page.drawText(`Page ${p + 1} of ${total}  (${project})`, { x: pt(80), y: pt(9), size: 9, font });
+    page.drawText(`Page ${p + 1} of ${total}  (${project})`, { x: pt(130), y: pt(9), size: 9, font });
   }
+  // Remembered so a page can still be cropped if its QR code cannot be read
+  try {
+    localStorage.setItem('lastSheets', JSON.stringify({
+      id: project, t: total, f: fps, n: frames.length, c: layout.cols, r: layout.rows, g: layout.gap, a: +layout.ratio.toFixed(4),
+    }));
+  } catch { /* storage unavailable: the QR code still works */ }
   return doc.save();
 }

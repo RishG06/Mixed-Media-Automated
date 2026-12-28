@@ -91,5 +91,6 @@ Finish and test each phase before starting the next.
 - Closing the browser and returning days later loses nothing.
 
 ## Status
-- Phase 1 code written, not yet run or tested.
+- Phase 1 runs locally.
+- Phase 2 written, not yet tested. Cropping uses its own perspective code instead of OpenCV.js. Manual corner selection is still to do (phase 3).
 - The QR code holds the layout settings directly (id, page, total, fps, frame count, columns, rows, gap, ratio).

@@ -7,7 +7,9 @@ export const MARKER = 8;
 export const MARKERS = [
   { x: 8, y: 8 }, { x: 194, y: 8 }, { x: 194, y: 281 }, { x: 8, y: 281 },
 ];
-export const QR = { x: 97, y: 8, size: 16 };
+// Fifth square: its marker id is 10 + page index
+export const PAGE_MARK = { x: 101, y: 281 };
+export const QR = { x: 94, y: 3, size: 22 };
 
 export interface Layout { cols: number; rows: number; gap: number; ratio: number }
 
