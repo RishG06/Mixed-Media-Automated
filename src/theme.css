@@ -1,0 +1,19 @@
+:root { --bg: #fbfcfe; --surface: #ffffff; --text: #23262d; --line: #dde1e8; --accent: #3d5afe; --warn: #9a5200; --font: system-ui, sans-serif; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font); }
+main { display: grid; grid-template-columns: 300px 1fr; gap: 32px; padding: 24px; }
+aside { display: flex; flex-direction: column; gap: 14px; align-self: start; position: sticky; top: 24px; }
+h1, p { margin: 0; }
+label { display: flex; flex-direction: column; gap: 4px; }
+input, select, button { font: inherit; }
+button { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; cursor: pointer; }
+button.primary { background: var(--accent); color: white; border: 0; }
+button:disabled { opacity: .4; cursor: default; }
+.presets { display: flex; gap: 6px; }
+.warn { color: var(--warn); }
+section { display: flex; flex-wrap: wrap; gap: 20px; align-content: start; }
+.sheet { position: relative; width: 360px; aspect-ratio: 210 / 297; background: white; border: 1px solid var(--line); }
+.sheet > * { position: absolute; }
+.mark { background: black; }
+.qr { border: 1px solid black; font-size: 8px; display: grid; place-items: center; color: black; }
+@media (max-width: 700px) { main { grid-template-columns: 1fr; } aside { position: static; } }
