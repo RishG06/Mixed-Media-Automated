@@ -21,6 +21,7 @@ export default function App({ edit }: { edit?: { file: File; shape: string } }) 
   const [gap, setGap] = useState(4);
   const [frames, setFrames] = useState<string[]>([]);
   const [status, setStatus] = useState('');
+  const [name, setName] = useState('colour-ishh-sheets');
 
   const [a, b] = (shape === 'custom' ? custom : shape).split(':').map(Number);
   const ratio = a > 0 && b > 0 ? Math.min(4, Math.max(0.25, a / b)) : 16 / 9;
@@ -51,7 +52,7 @@ export default function App({ edit }: { edit?: { file: File; shape: string } }) 
       const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/pdf' }));
       const link = document.createElement('a');
       link.href = url;
-      link.download = 'colour-ishh-sheets.pdf';
+      link.download = `${name.trim() || 'colour-ishh-sheets'}.pdf`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 10000);
       setStatus('PDF downloaded. Print it on A4.');
@@ -102,6 +103,7 @@ export default function App({ edit }: { edit?: { file: File; shape: string } }) 
         <p className="note">{frames.length} frames on {sheets} sheets. Each frame is {w.toFixed(0)} × {h.toFixed(0)} mm.</p>
         {Math.min(w, h) < 30 && <p className="warn">These frames are small to draw on. Try fewer columns or rows.</p>}
         {sheets > 6 && <p className="warn">That’s more than 6 sheets. Try a lower fps or a shorter clip.</p>}
+        <label>PDF file name<input value={name} onChange={(e) => setName(e.target.value)} /></label>
         <button className="primary" disabled={!frames.length} onClick={download}><Icon name="download" />Download PDF</button>
         <p role="status" data-busy={status.endsWith('…') || undefined}>{status}</p>
         </div>

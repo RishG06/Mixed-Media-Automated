@@ -10,6 +10,7 @@ export default function Rebuild({ edit }: { edit?: File }) {
   const [sound, setSound] = useState<File>();
   const [video, setVideo] = useState('');
   const [status, setStatus] = useState('');
+  const [name, setName] = useState('colour-ishh-animation');
   const [busy, setBusy] = useState(false);
 
   const [picked, setPicked] = useState<{ p: number; i: number }>();
@@ -101,7 +102,8 @@ export default function Rebuild({ edit }: { edit?: File }) {
         {video && (
           <div className="result">
             <video src={video} controls loop />
-            <a href={video} download="colour-ishh-animation.mp4"><Icon name="download" />Download video</a>
+            <label>Video file name<input value={name} onChange={(e) => setName(e.target.value)} /></label>
+            <a href={video} download={`${name.trim() || 'colour-ishh-animation'}.mp4`}><Icon name="download" />Download video</a>
           </div>
         )}
         {page && (

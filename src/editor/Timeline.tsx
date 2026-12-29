@@ -1,11 +1,11 @@
-import { PointerEvent as ReactPointerEvent } from 'react';
+import { PointerEvent as ReactPointerEvent, useState } from 'react';
 import { Eye, EyeOff, Link, Lock, LockOpen, Volume2, VolumeX, X } from 'lucide-react';
-import { Clip, fits, group, isLocked, length, Media, MIN, place, Project, split, timecode, Track } from './model';
+import { Clip, fits, group, isLocked, length, Media, MIN, place, Project, split, timecode, Track, valueAt } from './model';
 
 function Wave({ clip, source }: { clip: Clip; source: Media }) {
   const part = source.peaks.slice(Math.floor(clip.offset * 100), Math.ceil((clip.offset + clip.dur) * 100));
   const size = Math.max(1, Math.ceil(part.length / 600));
-  const bars = Array.from({ length: Math.ceil(part.length / size) }, (_, i) => Math.max(0.02, ...part.slice(i * size, (i + 1) * size)) * clip.volume);
+  const bars = Array.from({ length: Math.ceil(part.length / size) }, (_, i) => Math.max(0.02, ...part.slice(i * size, (i + 1) * size)) * valueAt(clip, 'volume', clip.offset + ((i + 0.5) * size) / 100));
   return (
     <svg className="wave" viewBox={`0 -1 ${bars.length || 1} 2`} preserveAspectRatio="none">
       <path d={bars.map((v, i) => `M${i + 0.5} ${-v}V${v}`).join('')} />
@@ -14,8 +14,8 @@ function Wave({ clip, source }: { clip: Clip; source: Media }) {
 }
 
 interface Props {
-  project: Project; media: Media[]; time: number; scale: number; snap: boolean; blade: boolean; selected: string;
-  seek: (t: number) => void; select: (id: string) => void;
+  project: Project; media: Media[]; time: number; scale: number; snap: boolean; blade: boolean; selected: string[];
+  seek: (t: number) => void; select: (ids: string[]) => void;
   commit: (p: Project) => void; checkpoint: () => void; preview: (p: Project) => void;
 }
 
@@ -23,8 +23,11 @@ export default function Timeline({ project, media, time, scale, snap, blade, sel
   const width = Math.max(900, (length(project) + 10) * scale);
   const step = scale > 60 ? 1 : scale > 25 ? 5 : 10;
 
-  const follow = (move: (e: PointerEvent) => void) => {
-    const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); };
+  const [box, setBox] = useState<{ left: number; top: number; width: number; height: number }>();
+  const together = (ids: string[]) => project.clips.filter((c) => ids.includes(c.id)).flatMap((c) => group(project, c));
+
+  const follow = (move: (e: PointerEvent) => void, done?: () => void) => {
+    const up = () => { done?.(); removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); };
     addEventListener('pointermove', move);
     addEventListener('pointerup', up);
     addEventListener('pointercancel', up);
@@ -32,7 +35,7 @@ export default function Timeline({ project, media, time, scale, snap, blade, sel
 
   const snapped = (t: number, clip: Clip) => {
     if (!snap) return t;
-    const own = group(project, clip);
+    const own = [...group(project, clip), ...together(selected)];
     const points = [0, time, ...project.clips.filter((c) => !own.includes(c)).flatMap((c) => [c.start, c.start + c.dur])];
     return points.find((p) => Math.abs(p - t) * scale < 8) ?? t;
   };
@@ -40,9 +43,11 @@ export default function Timeline({ project, media, time, scale, snap, blade, sel
   function grab(e: ReactPointerEvent, clip: Clip, track: Track, edge: 'move' | 'left' | 'right') {
     e.stopPropagation();
     e.preventDefault();
-    const own = group(project, clip);
+    // Dragging a clip that is already selected moves the whole selection
+    const many = edge === 'move' && !blade && together(selected).includes(clip);
+    const own = many ? [...new Set(together(selected))] : group(project, clip);
     if (isLocked(project, own)) return;
-    select(clip.id);
+    if (!many) select([clip.id]);
     if (blade) {
       const box = (e.currentTarget as HTMLElement).closest('.lane')!.getBoundingClientRect();
       commit(split(project, own.map((c) => c.id), (e.clientX - box.left) / scale));
@@ -77,6 +82,25 @@ export default function Timeline({ project, media, time, scale, snap, blade, sel
     });
   }
 
+  // Drag across empty timeline space to select every clip the box touches
+  function marquee(e: ReactPointerEvent) {
+    select([]);
+    if (blade || e.button !== 0) return;
+    e.preventDefault();
+    const x = e.clientX, y = e.clientY;
+    const clips = Array.from(e.currentTarget.parentElement!.querySelectorAll<HTMLElement>('.clip'));
+    follow((ev) => {
+      const left = Math.min(x, ev.clientX), top = Math.min(y, ev.clientY);
+      const width = Math.abs(ev.clientX - x), height = Math.abs(ev.clientY - y);
+      setBox({ left, top, width, height });
+      select(clips.filter((el) => {
+        const r = el.getBoundingClientRect();
+        const c = project.clips.find((o) => o.id === el.dataset.id)!;
+        return r.left < left + width && r.right > left && r.top < top + height && r.bottom > top && !isLocked(project, [c]);
+      }).map((el) => el.dataset.id!));
+    }, () => setBox(undefined));
+  }
+
   function scrub(e: ReactPointerEvent) {
     const left = e.currentTarget.getBoundingClientRect().left;
     seek((e.clientX - left) / scale);
@@ -90,15 +114,14 @@ export default function Timeline({ project, media, time, scale, snap, blade, sel
     const points = [0, time, ...project.clips.flatMap((c) => [c.start, c.start + c.dur])];
     const next = place(project, source, track.id, (snap && points.find((p) => Math.abs(p - at) * scale < 8)) || at);
     commit(next.project);
-    select(next.id);
+    select([next.id]);
   }
 
   const flag = (track: Track, key: 'hidden' | 'muted' | 'locked', label: string, Off: typeof Eye, On: typeof Eye) => (
     <button className="mini" aria-pressed={!!track[key]} title={label} aria-label={label}
       onClick={() => commit({ ...project, tracks: project.tracks.map((t) => (t.id === track.id ? { ...t, [key]: !t[key] } : t)) })}>{track[key] ? <On size={14} /> : <Off size={14} />}</button>
   );
-  const chosen = project.clips.find((c) => c.id === selected);
-  const lit = chosen ? group(project, chosen) : [];
+  const lit = together(selected);
 
   return (
     <div className="timeline">
@@ -125,13 +148,13 @@ export default function Timeline({ project, media, time, scale, snap, blade, sel
           </div>
           {project.tracks.map((track) => (
             <div className={`lane ${track.kind}`} data-track={track.id} key={track.id}
-              onPointerDown={() => select('')}
+              onPointerDown={marquee}
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => { e.preventDefault(); drop(e.dataTransfer.getData('media'), track, e.clientX - e.currentTarget.getBoundingClientRect().left); }}>
               {project.clips.filter((c) => c.track === track.id).map((clip) => {
                 const source = media.find((m) => m.id === clip.media)!;
                 return (
-                  <div key={clip.id} className={`clip ${lit.includes(clip) ? 'selected' : ''} ${blade ? 'blade' : ''}`}
+                  <div key={clip.id} data-id={clip.id} className={`clip ${lit.includes(clip) ? 'selected' : ''} ${blade ? 'blade' : ''}`}
                     style={{ left: clip.start * scale, width: clip.dur * scale }}
                     onPointerDown={(e) => grab(e, clip, track, 'move')}>
                     {track.kind === 'audio' ? <Wave clip={clip} source={source} /> : (
@@ -151,6 +174,7 @@ export default function Timeline({ project, media, time, scale, snap, blade, sel
             </div>
           ))}
           <div className="playhead" style={{ left: time * scale }} />
+          {box && <div className="marquee" style={box} />}
         </div>
       </div>
     </div>

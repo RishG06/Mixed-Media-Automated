@@ -4,7 +4,7 @@ export const MIN = 0.1;
 export const uid = () => Math.random().toString(36).slice(2, 9);
 export interface Media { id: string; name: string; kind: Kind; url: string; duration: number; thumbs: string[]; audio?: AudioBuffer; peaks: number[] }
 export interface Track { id: string; kind: Kind; name: string; hidden?: boolean; muted?: boolean; locked?: boolean }
-export type Prop = 'x' | 'y' | 'sx' | 'sy';
+export type Prop = 'x' | 'y' | 'sx' | 'sy' | 'volume';
 export interface Key { t: number; v: number } // t is source time, so trims and splits keep keyframes in place
 // start: place on the timeline. offset: where the clip begins inside its source file.
 // pair: shared by a video clip and its original audio. linked: edit them together.

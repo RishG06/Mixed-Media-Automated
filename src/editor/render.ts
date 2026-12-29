@@ -1,5 +1,5 @@
 import { ArrayBufferTarget, Muxer } from 'mp4-muxer';
-import { Clip, FPS, length, Media, Project, valueAt } from './model';
+import { Clip, FPS, Media, Project, valueAt } from './model';
 
 // Shared by the preview and the export, so both look the same
 export function drawClip(ctx: CanvasRenderingContext2D, el: HTMLVideoElement, c: Clip, s: number) {
@@ -19,7 +19,16 @@ const event = (el: HTMLMediaElement, name: string) => new Promise<void>((resolve
   el.addEventListener('error', () => reject(new Error('Could not read a source video.')), { once: true });
 });
 
-async function mix(p: Project, media: Media[], seconds: number) {
+// Only clips you can see or hear count towards the export: empty space at the ends is skipped
+export function exportRange(p: Project): [number, number] {
+  const used = p.clips.filter((c) => {
+    const track = p.tracks.find((t) => t.id === c.track)!;
+    return track.kind === 'video' ? !track.hidden : !track.muted && !c.muted;
+  });
+  return used.length ? [Math.min(...used.map((c) => c.start)), Math.max(...used.map((c) => c.start + c.dur))] : [0, 0];
+}
+
+async function mix(p: Project, media: Media[], from: number, seconds: number) {
   const ctx = new OfflineAudioContext(2, Math.ceil(seconds * 48000), 48000);
   let used = false;
   for (const c of p.clips) {
@@ -28,9 +37,13 @@ async function mix(p: Project, media: Media[], seconds: number) {
     if (track.kind !== 'audio' || track.muted || c.muted || !buffer) continue;
     const node = ctx.createBufferSource(), gain = ctx.createGain();
     node.buffer = buffer;
-    gain.gain.value = c.volume;
+    // Volume keyframes become straight ramps, matching the preview
+    const begin = c.start - from, last = c.offset + c.dur;
+    gain.gain.setValueAtTime(valueAt(c, 'volume', c.offset), begin);
+    for (const k of c.keys.volume ?? []) if (k.t > c.offset && k.t < last) gain.gain.linearRampToValueAtTime(k.v, begin + k.t - c.offset);
+    gain.gain.linearRampToValueAtTime(valueAt(c, 'volume', last), begin + c.dur);
     node.connect(gain).connect(ctx.destination);
-    node.start(c.start, c.offset, c.dur);
+    node.start(c.start - from, c.offset, c.dur);
     used = true;
   }
   return used ? ctx.startRendering() : null;
@@ -38,9 +51,11 @@ async function mix(p: Project, media: Media[], seconds: number) {
 
 export async function exportVideo(p: Project, media: Media[], [width, height]: [number, number], signal: AbortSignal, report: (status: string, percent: number) => void) {
   if (!('VideoEncoder' in window)) throw new Error('This browser cannot encode video. Use a current Chrome or Edge.');
-  const seconds = length(p);
+  const [from, to] = exportRange(p);
+  const seconds = to - from;
+  if (seconds <= 0) throw new Error('Nothing visible or audible to export.');
   report('Mixing audio', 0);
-  const sound = await mix(p, media, seconds);
+  const sound = await mix(p, media, from, seconds);
   let codec = 'mp4a.40.2';
   if (sound && !(await AudioEncoder.isConfigSupported({ codec, sampleRate: 48000, numberOfChannels: 2 })).supported) codec = 'opus';
 
@@ -57,10 +72,10 @@ export async function exportVideo(p: Project, media: Media[], [width, height]: [
   const els = new Map<string, HTMLVideoElement>();
   const check = () => { if (signal.aborted) throw new Error('Export cancelled.'); if (failure) throw failure; };
 
-  const frames = Math.ceil(seconds * FPS);
+  const frames = Math.ceil(seconds * FPS - 1e-6);
   for (let i = 0; i < frames; i++) {
     check();
-    const t = i / FPS;
+    const t = from + i / FPS;
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, width, height);
     for (const track of [...p.tracks].reverse()) {
@@ -85,7 +100,7 @@ export async function exportVideo(p: Project, media: Media[], [width, height]: [
         drawClip(ctx, el, c, s);
       }
     }
-    const frame = new VideoFrame(canvas, { timestamp: Math.round(t * 1e6), duration: Math.round(1e6 / FPS) });
+    const frame = new VideoFrame(canvas, { timestamp: Math.round((i / FPS) * 1e6), duration: Math.round(1e6 / FPS) });
     video.encode(frame, { keyFrame: i % (FPS * 2) === 0 });
     frame.close();
     while (video.encodeQueueSize > 4 && !failure) await new Promise((r) => setTimeout(r, 5));

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Timeline from './Timeline';
 import { importFile } from './media';
-import { ChevronLeft, ChevronRight, Copy, Download, Film, Magnet, MousePointer2, Music, Pause, Play, Plus, Redo2, Scissors, SkipBack, SkipForward, Slice, Trash2, Undo2, Upload, ZoomIn } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Copy, Download, Film, Link, Unlink, Magnet, MousePointer2, Music, Pause, Play, Plus, Redo2, Scissors, SkipBack, SkipForward, Slice, Trash2, Undo2, Upload, ZoomIn } from 'lucide-react';
 import { endOfTrack, fits, group, isLocked, Kind, length, Media, newProject, newTrack, place, Project, split, timecode, uid } from './model';
 import Inspector from './Inspector';
 import ExportDialog from './ExportDialog';
@@ -12,7 +12,7 @@ const SIZES: Record<string, [number, number]> = { '16:9': [1280, 720], '9:16': [
 export default function Editor({ active, onImages }: { active: boolean; onImages: (file: File, shape: string) => void }) {
   const [media, setMedia] = useState<Media[]>([]);
   const [history, setHistory] = useState({ past: [] as Project[], now: newProject(), future: [] as Project[] });
-  const [selected, select] = useState('');
+  const [selected, select] = useState<string[]>([]);
   const [blade, setBlade] = useState(false);
   const [snap, setSnap] = useState(true);
   const [scale, setScale] = useState(60);
@@ -22,7 +22,7 @@ export default function Editor({ active, onImages }: { active: boolean; onImages
   const canvas = useRef<HTMLCanvasElement>(null);
   const project = history.now;
   const { time, playing, seek, toggle, pause } = usePlayback(project, media, canvas);
-  const clip = project.clips.find((c) => c.id === selected);
+  const clip = project.clips.find((c) => c.id === selected[0]);
 
   const preview = (now: Project) => setHistory((h) => ({ ...h, now }));
   const checkpoint = () => setHistory((h) => ({ past: [...h.past.slice(-99), h.now], now: h.now, future: [] }));
@@ -30,19 +30,20 @@ export default function Editor({ active, onImages }: { active: boolean; onImages
   const undo = () => setHistory((h) => (h.past.length ? { past: h.past.slice(0, -1), now: h.past[h.past.length - 1], future: [h.now, ...h.future] } : h));
   const redo = () => setHistory((h) => (h.future.length ? { past: [...h.past, h.now], now: h.future[0], future: h.future.slice(1) } : h));
 
-  const own = clip ? group(project, clip) : [];
-  const unlocked = clip && !isLocked(project, own);
+  const own = [...new Set(project.clips.filter((c) => selected.includes(c.id)).flatMap((c) => group(project, c)))];
+  const unlocked = own.length > 0 && !isLocked(project, own);
   const remove = () => { if (unlocked) commit({ ...project, clips: project.clips.filter((c) => !own.includes(c)) }); };
   const duplicate = () => {
     if (!unlocked) return;
-    const pair = uid();
-    let copies = own.map((c) => ({ ...c, id: uid(), pair: c.linked ? pair : undefined, start: c.start + clip.dur }));
+    const pairs = new Map(own.map((c) => [c.pair, uid()]));
+    const span = Math.max(...own.map((c) => c.start + c.dur)) - Math.min(...own.map((c) => c.start));
+    let copies = own.map((c) => ({ ...c, id: uid(), pair: c.linked ? pairs.get(c.pair) : undefined, start: c.start + span }));
     if (!copies.every((c) => fits(project, c))) {
       const shift = Math.max(...own.map((c) => endOfTrack(project, c.track) - c.start));
       copies = copies.map((c, i) => ({ ...c, start: own[i].start + shift }));
     }
     commit({ ...project, clips: [...project.clips, ...copies] });
-    select(copies[own.indexOf(clip)].id);
+    select(copies.map((c) => c.id));
   };
   // Splits the selected clip (and its link), or every unlocked clip under the playhead
   const splitHere = () => {
@@ -50,19 +51,24 @@ export default function Editor({ active, onImages }: { active: boolean; onImages
     commit(split(project, targets.map((c) => c.id), time));
   };
   const addTrack = (kind: Kind) => commit(newTrack(project, kind));
-  const partners = clip?.pair ? project.clips.filter((c) => c.pair === clip.pair) : [];
+  // Clips that have a video or audio partner to link to
+  const pairs = new Set(own.map((c) => c.pair).filter(Boolean));
+  const partners = project.clips.filter((c) => c.pair && pairs.has(c.pair));
+  const canLink = partners.some((c) => partners.some((o) => o !== c && o.pair === c.pair)) && !isLocked(project, partners);
+  const linked = own.some((c) => c.linked);
   const toggleLink = () => {
-    if (!clip || partners.length < 2 || isLocked(project, partners)) return;
-    commit({ ...project, clips: project.clips.map((c) => (c.pair === clip.pair ? { ...c, linked: !clip.linked } : c)) });
+    if (canLink) commit({ ...project, clips: project.clips.map((c) => (partners.includes(c) ? { ...c, linked: !linked } : c)) });
   };
   const toggleMute = () => {
-    const target = own.find((c) => project.tracks.find((t) => t.id === c.track)?.kind === 'audio');
-    if (target && unlocked) commit({ ...project, clips: project.clips.map((c) => (c.id === target.id ? { ...c, muted: !target.muted } : c)) });
+    const targets = own.filter((c) => project.tracks.find((t) => t.id === c.track)?.kind === 'audio');
+    if (!targets.length || !unlocked) return;
+    const muted = !targets.every((c) => c.muted);
+    commit({ ...project, clips: project.clips.map((c) => (targets.includes(c) ? { ...c, muted } : c)) });
   };
   const add = (m: Media) => {
     const next = place(project, m, undefined);
     commit(next.project);
-    select(next.id);
+    select([next.id]);
   };
 
   async function load(files: File[]) {
@@ -160,6 +166,7 @@ export default function Editor({ active, onImages }: { active: boolean; onImages
           {tool('Split at playhead (B)', <Scissors size={16} />, splitHere)}
           {tool('Duplicate (Ctrl/⌘+D)', <Copy size={16} />, duplicate, { disabled: !unlocked })}
           {tool('Delete (Del)', <Trash2 size={16} />, remove, { disabled: !unlocked })}
+          {tool(linked ? 'Unlink video and audio (L)' : 'Link video and audio (L)', linked ? <Unlink size={16} /> : <Link size={16} />, toggleLink, { disabled: !canLink })}
           {tool('Add video track', <><Plus size={14} /><Film size={16} /></>, () => addTrack('video'))}
           {tool('Add audio track', <><Plus size={14} /><Music size={16} /></>, () => addTrack('audio'))}
           <label className="inline" title="Timeline zoom"><ZoomIn size={16} /><input type="range" min={10} max={200} value={scale} onChange={(e) => setScale(+e.target.value)} /></label>

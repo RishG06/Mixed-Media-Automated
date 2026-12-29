@@ -1,5 +1,5 @@
 import { RefObject, useEffect, useRef, useState } from 'react';
-import { length, Media, Project } from './model';
+import { length, Media, Project, valueAt } from './model';
 import { drawClip } from './render';
 
 // Draws the timeline at the playhead. One hidden media element per clip.
@@ -46,7 +46,7 @@ export function usePlayback(project: Project, media: Media[], canvas: RefObject<
             const active = t >= clip.start && t < clip.start + clip.dur;
             const want = clip.offset + Math.max(0, t - clip.start);
             el.muted = track.kind === 'video' || !!track.muted || !!clip.muted;
-            el.volume = clip.volume;
+            el.volume = Math.max(0, Math.min(1, valueAt(clip, 'volume', want)));
             if (active && s.playing) {
               if (Math.abs(el.currentTime - want) > 0.2) el.currentTime = want;
               if (el.paused) el.play().catch(() => {});

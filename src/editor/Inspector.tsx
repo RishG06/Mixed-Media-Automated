@@ -21,7 +21,9 @@ export default function Inspector({ project, time, clip, commit, checkpoint, pre
   const patch = (c: Clip, change: Partial<Clip>) => ({ ...project, clips: project.clips.map((o) => (o.id === c.id ? { ...o, ...change } : o)) });
   // Source time at the playhead, held inside the clip
   const at = (c: Clip) => c.offset + Math.max(0, Math.min(c.dur, time - c.start));
-  const inside = !!video && time >= video.start && time <= video.start + video.dur;
+
+  const within = (c: Clip) => time >= c.start && time <= c.start + c.dur;
+  const volume = audio ? valueAt(audio, 'volume', at(audio)) : 0;
 
   const set = (c: Clip, props: Prop[], v: number) => {
     const change: Partial<Clip> = {};
@@ -55,7 +57,7 @@ export default function Inspector({ project, time, clip, commit, checkpoint, pre
           onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
           onBlur={(e) => { const v = e.target.valueAsNumber; if (Number.isFinite(v) && v !== shown) apply(v); }} />
         {keys ? (
-          <button className="mini" disabled={!inside} aria-pressed={keyed(c, keys[0])} title={`Add or remove ${label} keyframe at playhead`} onClick={() => toggleKey(c, keys)}><Diamond size={12} /></button>
+          <button className="mini" disabled={!within(c)} aria-pressed={keyed(c, keys[0])} title={`Add or remove ${label} keyframe at playhead`} onClick={() => toggleKey(c, keys)}><Diamond size={12} /></button>
         ) : <span />}
       </div>
     );
@@ -84,10 +86,13 @@ export default function Inspector({ project, time, clip, commit, checkpoint, pre
             {audio ? (
               <>
                 <label className="inline">Volume
-                  <input type="range" min={0} max={1} step={0.01} value={audio.volume} onPointerDown={checkpoint} onKeyDown={checkpoint}
-                    onChange={(e) => preview(patch(audio, { volume: +e.target.value }))} />
-                  <span className="meta">{Math.round(audio.volume * 100)}%</span>
+                  <input type="range" min={0} max={1} step={0.01} value={volume} onPointerDown={checkpoint} onKeyDown={checkpoint}
+                    onChange={(e) => preview(patch(audio, audio.keys.volume?.length
+                      ? { keys: { ...audio.keys, volume: putKey(audio.keys.volume, at(audio), +e.target.value) } }
+                      : { volume: +e.target.value }))} />
+                  <span className="meta">{Math.round(volume * 100)}%</span>
                 </label>
+                <button disabled={!within(audio)} aria-pressed={keyed(audio, 'volume')} title="Add or remove volume keyframe at playhead" aria-label="Volume keyframe" onClick={() => toggleKey(audio, ['volume'])}><Diamond size={14} /></button>
                 <button title={`${audio.muted ? 'Unmute' : 'Mute'} (M)`} aria-label="Mute" aria-pressed={!!audio.muted} onClick={() => commit(patch(audio, { muted: !audio.muted }))}>
                   {audio.muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
                 </button>
