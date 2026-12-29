@@ -10,6 +10,8 @@ import './styles.css';
 import './editor/editor.css';
 import './shell.css';
 
+document.title = 'mix.ish';
+
 const TABS = [['Edit video', 'edit'], ['Make sheets', 'sheets'], ['Rebuild video', 'film']] as const;
 
 function Root() {
@@ -19,7 +21,7 @@ function Root() {
     <div className={tab === 0 ? 'app editing' : 'app'}>
       <div className="sheets-ui">
         <header>
-          <h1>colour<span>.</span>ishh</h1>
+          <h1>mix<span>.</span>ish</h1>
           <Strip />
           <nav>
             {TABS.map(([name, icon], i) => (
@@ -35,6 +37,7 @@ function Root() {
       </div>
       <div className="sheets-ui" hidden={tab !== 1}><App edit={edit} /></div>
       <div className="sheets-ui" hidden={tab !== 2}><Rebuild edit={edit?.file} /></div>
+      <footer style={{ textAlign: 'right', padding: '4px 12px', fontSize: 12, color: 'var(--ink-soft)' }}>made with 🤍 Colour.ishh</footer>
     </div>
   );
 }
