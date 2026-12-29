@@ -1,0 +1,4 @@
+/* Editor tab fills the window under the shared header */
+.app.editing { height: 100vh; min-width: 900px; display: flex; flex-direction: column; }
+.app.editing > .edit-ui { flex: 1; min-height: 0; }
+.edit-ui .editor { height: 100%; }
